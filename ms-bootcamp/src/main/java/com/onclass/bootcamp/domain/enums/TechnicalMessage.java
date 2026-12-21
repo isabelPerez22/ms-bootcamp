@@ -1,0 +1,26 @@
+package com.onclass.bootcamp.domain.enums;
+
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+
+@Getter
+@RequiredArgsConstructor
+public enum TechnicalMessage {
+
+    BOOTCAMP_ALREADY_EXISTS("BOO-409", "El bootcamp ya existe", 409),
+    INVALID_NOMBRE("BOO-400-1", "El nombre es obligatorio y máximo 50 caracteres", 400),
+    INVALID_DESCRIPCION("BOO-400-2", "La descripción es obligatoria y máximo 90 caracteres", 400),
+    CAPACIDADES_MIN("BOO-400-3", "El bootcamp debe tener mínimo 1 capacidad", 400),
+    CAPACIDADES_MAX("BOO-400-4", "El bootcamp puede tener máximo 4 capacidades", 400),
+    CAPACIDADES_DUPLICADAS("BOO-400-5", "No se permiten capacidades repetidas", 400),
+    INVALID_FECHA("BOO-400-6", "La fecha de lanzamiento y la duración son obligatorias y válidas", 400),
+    CAPACIDAD_NOT_FOUND("BOO-404-1", "Una o más capacidades no existen", 404),
+    BOOTCAMP_NOT_FOUND("BOO-404-2", "Bootcamp no encontrado", 404),
+    CAPACIDAD_SERVICE_ERROR("BOO-503-1", "Error al comunicarse con el servicio de capacidad", 503),
+    REPORTE_SERVICE_ERROR("BOO-503-2", "Error al comunicarse con el servicio de reporte", 503),
+    INTERNAL_ERROR("BOO-500", "Error interno del servicio", 500);
+
+    private final String code;
+    private final String message;
+    private final int httpStatus;
+}

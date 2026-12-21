@@ -1,0 +1,1 @@
+-- Esquema de bootcamp_db (pendiente de definir)
