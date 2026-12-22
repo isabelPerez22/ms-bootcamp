@@ -57,6 +57,29 @@ public class BootcampPersistenceAdapter implements BootcampPersistencePort {
                 .onErrorMap(NestedRuntimeException.class, error -> aErrorInterno("listar los bootcamps", error));
     }
 
+    @Override
+    public Mono<Boolean> existsByIdForUpdate(Long id) {
+        return bootcampRepository.findIdForUpdate(id)
+                .hasElement()
+                .onErrorMap(NestedRuntimeException.class, error -> aErrorInterno("buscar el bootcamp", error));
+    }
+
+    @Override
+    public Mono<List<Long>> findCapacidadIdsExclusivas(Long bootcampId) {
+        return bootcampRepository.findCapacidadIdsExclusivas(bootcampId)
+                .collectList()
+                .onErrorMap(NestedRuntimeException.class,
+                        error -> aErrorInterno("buscar las capacidades exclusivas", error));
+    }
+
+    @Override
+    public Mono<Void> deleteById(Long id) {
+        Query asociaciones = Query.query(Criteria.where(BOOTCAMP_ID).is(id));
+        return entityOperations.delete(asociaciones, BootcampCapacidadEntity.class)
+                .then(Mono.defer(() -> bootcampRepository.deleteById(id)))
+                .onErrorMap(NestedRuntimeException.class, error -> aErrorInterno("eliminar el bootcamp", error));
+    }
+
     private Mono<Void> guardarAsociaciones(Long bootcampId, List<Long> capacidadIds) {
         return Flux.fromIterable(bootcampEntityMapper.toAsociaciones(bootcampId, capacidadIds))
                 .concatMap(asociacion -> entityOperations.insert(asociacion))

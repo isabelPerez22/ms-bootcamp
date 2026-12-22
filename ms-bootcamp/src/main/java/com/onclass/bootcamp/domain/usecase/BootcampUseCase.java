@@ -10,6 +10,7 @@ import com.onclass.bootcamp.domain.model.ConsultaBootcamps;
 import com.onclass.bootcamp.domain.model.Pagina;
 import com.onclass.bootcamp.domain.spi.BootcampPersistencePort;
 import com.onclass.bootcamp.domain.spi.CapacidadClientPort;
+import com.onclass.bootcamp.domain.spi.TransaccionPort;
 import lombok.RequiredArgsConstructor;
 import reactor.core.publisher.Mono;
 
@@ -27,6 +28,7 @@ public class BootcampUseCase implements BootcampServicePort {
 
     private final BootcampPersistencePort bootcampPersistencePort;
     private final CapacidadClientPort capacidadClientPort;
+    private final TransaccionPort transaccionPort;
 
     @Override
     public Mono<Bootcamp> registrarBootcamp(Bootcamp bootcamp) {
@@ -43,6 +45,31 @@ public class BootcampUseCase implements BootcampServicePort {
         return ConsultaBootcampsValidator.validar(consulta)
                 .flatMap(bootcampPersistencePort::findPage)
                 .flatMap(pagina -> agregarCapacidades(pagina.contenido()).map(pagina::conContenido));
+    }
+
+    @Override
+    public Mono<Void> eliminarBootcamp(Long id) {
+        return transaccionPort.ejecutar(verificarQueExiste(id)
+                .then(Mono.defer(() -> eliminarConCapacidadesExclusivas(id))));
+    }
+
+    private Mono<Void> verificarQueExiste(Long id) {
+        return bootcampPersistencePort.existsByIdForUpdate(id)
+                .flatMap(existe -> existe
+                        ? Mono.empty()
+                        : Mono.error(new BusinessException(TechnicalMessage.BOOTCAMP_NOT_FOUND)));
+    }
+
+    // Las exclusivas se calculan antes de borrar, porque dependen de las asociaciones.
+    // La llamada HTTP va dentro de la transacción a propósito: si falla, el borrado local se revierte.
+    private Mono<Void> eliminarConCapacidadesExclusivas(Long id) {
+        return bootcampPersistencePort.findCapacidadIdsExclusivas(id)
+                .flatMap(exclusivas -> bootcampPersistencePort.deleteById(id)
+                        .then(Mono.defer(() -> eliminarCapacidades(exclusivas))));
+    }
+
+    private Mono<Void> eliminarCapacidades(List<Long> ids) {
+        return ids.isEmpty() ? Mono.empty() : capacidadClientPort.deleteAllByIds(ids);
     }
 
     private static Bootcamp normalizar(Bootcamp bootcamp) {

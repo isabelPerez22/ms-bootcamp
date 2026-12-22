@@ -173,10 +173,48 @@ class CapacidadClientAdapterTest {
         verificarErrorDelServicio(crearAdapter(TIMEOUT_CORTO).findAllByIds(IDS));
     }
 
+    @Test
+    void deleteAllByIds_conRespuesta204_completaConUnaSolaPeticionDelete() throws InterruptedException {
+        // Given
+        servidor.enqueue(new MockResponse.Builder().code(204).build());
+
+        // When / Then
+        StepVerifier.create(crearAdapter(TIMEOUT_HOLGADO).deleteAllByIds(IDS)).verifyComplete();
+        RecordedRequest peticion = servidor.takeRequest();
+        assertThat(peticion.getMethod()).isEqualTo("DELETE");
+        assertThat(peticion.getUrl().encodedPath()).isEqualTo("/api/capacidades");
+        assertThat(peticion.getUrl().queryParameter("ids")).isEqualTo("1,2,3");
+        assertThat(servidor.getRequestCount()).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {400, 500, 503})
+    void deleteAllByIds_conRespuestaDeError_fallaConErrorDelServicio(int status) {
+        // Given
+        servidor.enqueue(new MockResponse.Builder().code(status).build());
+
+        // When / Then
+        verificarErrorDelServicio(crearAdapter(TIMEOUT_HOLGADO).deleteAllByIds(IDS));
+    }
+
+    @Test
+    void deleteAllByIds_cuandoSuperaSuPropioTimeout_fallaConErrorDelServicio() {
+        // Given
+        servidor.enqueue(new MockResponse.Builder().code(204)
+                .headersDelay(DEMORA_RESPUESTA_SEGUNDOS, TimeUnit.SECONDS).build());
+
+        // When / Then
+        verificarErrorDelServicio(crearAdapter(TIMEOUT_HOLGADO, TIMEOUT_CORTO).deleteAllByIds(IDS));
+    }
+
     private CapacidadClientAdapter crearAdapter(Duration timeout) {
+        return crearAdapter(timeout, TIMEOUT_HOLGADO);
+    }
+
+    private CapacidadClientAdapter crearAdapter(Duration timeout, Duration timeoutEliminacion) {
         String url = "http://" + servidor.getHostName() + ":" + servidor.getPort();
         return new CapacidadClientAdapter(
-                WebClient.create(url), new CapacidadClientProperties(url, timeout), new CapacidadClientMapper());
+                WebClient.create(url), new CapacidadClientProperties(url, timeout, timeoutEliminacion), new CapacidadClientMapper());
     }
 
     private static void verificarErrorDelServicio(CapacidadClientAdapter adapter) {

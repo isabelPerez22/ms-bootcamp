@@ -13,6 +13,7 @@ import com.onclass.bootcamp.domain.model.Pagina;
 import com.onclass.bootcamp.domain.model.Tecnologia;
 import com.onclass.bootcamp.domain.spi.BootcampPersistencePort;
 import com.onclass.bootcamp.domain.spi.CapacidadClientPort;
+import com.onclass.bootcamp.domain.spi.TransaccionPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -57,11 +58,14 @@ class ListarBootcampsUseCaseTest {
     @Mock
     private CapacidadClientPort capacidadClientPort;
 
+    @Mock
+    private TransaccionPort transaccionPort;
+
     private BootcampUseCase bootcampUseCase;
 
     @BeforeEach
     void setUp() {
-        bootcampUseCase = new BootcampUseCase(bootcampPersistencePort, capacidadClientPort);
+        bootcampUseCase = new BootcampUseCase(bootcampPersistencePort, capacidadClientPort, transaccionPort);
     }
 
     @Test

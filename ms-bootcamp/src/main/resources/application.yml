@@ -18,6 +18,8 @@ services:
   capacidad:
     url: ${CAPACIDAD_SERVICE_URL:http://localhost:8082}
     timeout: ${CAPACIDAD_SERVICE_TIMEOUT:3s}
+    # La eliminación ocurre dentro de una transacción: este es el máximo que la mantiene abierta por la llamada
+    timeout-eliminacion: ${CAPACIDAD_SERVICE_TIMEOUT_ELIMINACION:5s}
   reporte:
     url: ${REPORTE_SERVICE_URL:http://localhost:8085}
 springdoc:

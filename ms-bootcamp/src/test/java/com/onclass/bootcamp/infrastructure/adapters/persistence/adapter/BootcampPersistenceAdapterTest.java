@@ -16,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentMatchers;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -34,6 +35,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -50,6 +52,8 @@ class BootcampPersistenceAdapterTest {
     private static final List<Long> CAPACIDADES = List.of(1L, 2L);
     private static final Bootcamp BOOTCAMP_NUEVO =
             new Bootcamp(null, NOMBRE, DESCRIPCION, FECHA, SEMANAS, CAPACIDADES);
+    private static final DataAccessResourceFailureException SIN_CONEXION =
+            new DataAccessResourceFailureException("sin conexión");
     private static final ConsultaBootcamps CONSULTA =
             new ConsultaBootcamps(0, 10, CampoOrden.NOMBRE, DireccionOrden.ASCENDENTE);
 
@@ -164,6 +168,68 @@ class BootcampPersistenceAdapterTest {
 
         // When / Then
         verificarErrorInterno(adapter.findPage(CONSULTA));
+    }
+
+    @Test
+    void existsByIdForUpdate_indicaSiSeEncontroElBootcamp() {
+        // Given
+        when(bootcampRepository.findIdForUpdate(ID_GENERADO)).thenReturn(Mono.just(ID_GENERADO));
+        when(bootcampRepository.findIdForUpdate(99L)).thenReturn(Mono.empty());
+
+        // When / Then
+        StepVerifier.create(adapter.existsByIdForUpdate(ID_GENERADO)).expectNext(true).verifyComplete();
+        StepVerifier.create(adapter.existsByIdForUpdate(99L)).expectNext(false).verifyComplete();
+    }
+
+    @Test
+    void existsByIdForUpdate_cuandoFallaLaBaseDeDatos_fallaConErrorInterno() {
+        // Given
+        when(bootcampRepository.findIdForUpdate(ID_GENERADO)).thenReturn(Mono.error(SIN_CONEXION));
+
+        // When / Then
+        verificarErrorInterno(adapter.existsByIdForUpdate(ID_GENERADO));
+    }
+
+    @Test
+    void findCapacidadIdsExclusivas_sinResultados_retornaListaVacia() {
+        // Given
+        when(bootcampRepository.findCapacidadIdsExclusivas(ID_GENERADO)).thenReturn(Flux.empty());
+
+        // When / Then
+        StepVerifier.create(adapter.findCapacidadIdsExclusivas(ID_GENERADO)).expectNext(List.of()).verifyComplete();
+    }
+
+    @Test
+    void findCapacidadIdsExclusivas_cuandoFallaLaBaseDeDatos_fallaConErrorInterno() {
+        // Given
+        when(bootcampRepository.findCapacidadIdsExclusivas(ID_GENERADO)).thenReturn(Flux.error(SIN_CONEXION));
+
+        // When / Then
+        verificarErrorInterno(adapter.findCapacidadIdsExclusivas(ID_GENERADO));
+    }
+
+    @Test
+    void deleteById_borraLasAsociacionesAntesQueElBootcamp() {
+        // Given
+        when(entityOperations.delete(any(Query.class), eq(BootcampCapacidadEntity.class))).thenReturn(Mono.just(2L));
+        when(bootcampRepository.deleteById(ID_GENERADO)).thenReturn(Mono.empty());
+
+        // When / Then
+        StepVerifier.create(adapter.deleteById(ID_GENERADO)).verifyComplete();
+        InOrder orden = inOrder(entityOperations, bootcampRepository);
+        orden.verify(entityOperations).delete(any(Query.class), eq(BootcampCapacidadEntity.class));
+        orden.verify(bootcampRepository).deleteById(ID_GENERADO);
+    }
+
+    @Test
+    void deleteById_cuandoFallaElBorradoDeAsociaciones_fallaConErrorInternoSinBorrarElBootcamp() {
+        // Given
+        when(entityOperations.delete(any(Query.class), eq(BootcampCapacidadEntity.class)))
+                .thenReturn(Mono.error(SIN_CONEXION));
+
+        // When / Then
+        verificarErrorInterno(adapter.deleteById(ID_GENERADO));
+        verifyNoInteractions(bootcampRepository);
     }
 
     private void simularEntidadesDeLaPagina(BootcampEntity... entities) {

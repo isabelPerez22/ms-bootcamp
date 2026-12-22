@@ -24,6 +24,8 @@ import reactor.core.publisher.Mono;
 @RequiredArgsConstructor
 public class BootcampHandler {
 
+    public static final String VARIABLE_ID = "id";
+
     private final BootcampServicePort bootcampServicePort;
     private final BootcampDtoMapper bootcampDtoMapper;
     private final ListadoDtoMapper listadoDtoMapper;
@@ -46,6 +48,19 @@ public class BootcampHandler {
                 .map(listadoDtoMapper::toResponse)
                 .flatMap(BootcampHandler::crearRespuestaOk)
                 .onErrorResume(errorHandlerUtil::handleError);
+    }
+
+    public Mono<ServerResponse> eliminarBootcamp(ServerRequest request) {
+        return leerId(request)
+                .flatMap(id -> bootcampServicePort.eliminarBootcamp(id)
+                        .doOnSuccess(vacio -> log.info("Bootcamp eliminado con id {}", id)))
+                .then(Mono.defer(() -> ServerResponse.noContent().build()))
+                .onErrorResume(errorHandlerUtil::handleError);
+    }
+
+    private static Mono<Long> leerId(ServerRequest request) {
+        return Mono.fromSupplier(() -> Long.valueOf(request.pathVariable(VARIABLE_ID)))
+                .onErrorMap(NumberFormatException.class, error -> new BusinessException(TechnicalMessage.INVALID_ID));
     }
 
     private ConsultaBootcamps leerConsulta(ServerRequest request) {
