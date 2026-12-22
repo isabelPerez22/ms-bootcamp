@@ -1,8 +1,6 @@
 package com.onclass.bootcamp.infrastructure.entrypoints.router;
 
 import com.onclass.bootcamp.domain.enums.TechnicalMessage;
-import com.onclass.bootcamp.infrastructure.adapters.persistence.entity.BootcampCapacidadEntity;
-import com.onclass.bootcamp.infrastructure.adapters.persistence.entity.BootcampEntity;
 import com.onclass.bootcamp.infrastructure.entrypoints.dto.BootcampDetalleResponse;
 import com.onclass.bootcamp.infrastructure.entrypoints.dto.BootcampPaginaResponse;
 import com.onclass.bootcamp.infrastructure.entrypoints.dto.CapacidadResponse;
@@ -13,14 +11,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import reactor.core.publisher.Flux;
-import reactor.core.publisher.Mono;
-import reactor.test.StepVerifier;
 
-import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 import static com.onclass.bootcamp.infrastructure.entrypoints.router.BootcampRouter.BOOTCAMPS_PATH;
@@ -28,9 +20,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class ListarBootcampsIntegrationTest extends BootcampIntegrationTestBase {
 
-    private static final String DESCRIPCION = "Descripción";
-    private static final LocalDate FECHA = LocalDate.of(2027, 2, 1);
-    private static final int SEMANAS = 12;
     private static final Long[] TODAS_LAS_CAPACIDADES = {1L, 2L, 3L, 4L};
 
     // El orden de creación no coincide con ninguno de los cuatro órdenes posibles
@@ -219,28 +208,9 @@ class ListarBootcampsIntegrationTest extends BootcampIntegrationTestBase {
                 .isEqualTo(List.of("page", "size", "sortBy", "direction"));
     }
 
-    private Long crearBootcamp(String nombre, Long... capacidadIds) {
-        List<Long> idGenerado = new ArrayList<>();
-        StepVerifier.create(entityTemplate.insert(new BootcampEntity(null, nombre, DESCRIPCION, FECHA, SEMANAS))
-                        .flatMap(bootcamp -> Flux.fromArray(capacidadIds)
-                                .concatMap(capacidadId -> entityTemplate.insert(
-                                        new BootcampCapacidadEntity(bootcamp.id(), capacidadId)))
-                                .then(Mono.just(bootcamp.id()))))
-                .consumeNextWith(idGenerado::add)
-                .verifyComplete();
-        return idGenerado.get(0);
-    }
-
     private static CapacidadResponse crearCapacidadEsperada(Long id) {
         return new CapacidadResponse(id, nombreCapacidad(id),
                 List.of(new TecnologiaResponse(idTecnologia(id), nombreTecnologia(id))));
-    }
-
-    /** El servidor es compartido: deja la cola solo con las peticiones de este test. */
-    private static void descartarPeticionesRegistradas() throws InterruptedException {
-        while (servidorCapacidades.takeRequest(0, TimeUnit.SECONDS) != null) {
-            // Cada takeRequest retira una petición anterior
-        }
     }
 
     private WebTestClient.ResponseSpec listar(String parametros) {

@@ -32,6 +32,7 @@ import org.springframework.web.reactive.function.server.ServerResponse;
 public class BootcampRouter {
 
     public static final String BOOTCAMPS_PATH = "/api/bootcamps";
+    public static final String BOOTCAMP_POR_ID_PATH = BOOTCAMPS_PATH + "/{" + BootcampHandler.VARIABLE_ID + "}";
     private static final String TAG_BOOTCAMPS = "Bootcamps";
 
     @Bean
@@ -110,12 +111,42 @@ public class BootcampRouter {
                                             content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
                                     @ApiResponse(responseCode = "503", description = "ms-capacidad no responde",
                                             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+                            })),
+            @RouterOperation(
+                    path = BOOTCAMP_POR_ID_PATH,
+                    method = RequestMethod.DELETE,
+                    produces = MediaType.APPLICATION_JSON_VALUE,
+                    beanClass = BootcampHandler.class,
+                    beanMethod = "eliminarBootcamp",
+                    operation = @Operation(
+                            operationId = "eliminarBootcamp",
+                            summary = "Eliminar un bootcamp",
+                            description = "Elimina el bootcamp y las capacidades que solo él usaba, con sus tecnologías. "
+                                    + "Las que usan otros bootcamps se conservan. Si ms-capacidad falla, "
+                                    + "el bootcamp no se elimina.",
+                            tags = {TAG_BOOTCAMPS},
+                            parameters = @Parameter(name = BootcampHandler.VARIABLE_ID, in = ParameterIn.PATH,
+                                    required = true, description = "Id del bootcamp", example = "1",
+                                    schema = @Schema(type = "integer", format = "int64")),
+                            responses = {
+                                    @ApiResponse(responseCode = "204", description = "Bootcamp eliminado",
+                                            content = @Content),
+                                    @ApiResponse(responseCode = "400", description = "El id no es numérico",
+                                            content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+                                    @ApiResponse(responseCode = "404", description = "El bootcamp no existe",
+                                            content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+                                    @ApiResponse(responseCode = "500", description = "Error interno",
+                                            content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+                                    @ApiResponse(responseCode = "503",
+                                            description = "ms-capacidad falló o no respondió a tiempo; el bootcamp se conserva",
+                                            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
                             }))
     })
     public RouterFunction<ServerResponse> bootcampRoutes(BootcampHandler bootcampHandler) {
         return RouterFunctions.route()
                 .POST(BOOTCAMPS_PATH, bootcampHandler::registrarBootcamp)
                 .GET(BOOTCAMPS_PATH, bootcampHandler::listarBootcamps)
+                .DELETE(BOOTCAMP_POR_ID_PATH, bootcampHandler::eliminarBootcamp)
                 .build();
     }
 }

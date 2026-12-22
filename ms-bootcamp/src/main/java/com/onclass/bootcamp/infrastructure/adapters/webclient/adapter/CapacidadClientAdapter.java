@@ -19,15 +19,16 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Consulta a ms-capacidad. Los ids inexistentes llegan como ausencias en una respuesta 200, así que
- * cualquier estado de error, timeout o fallo de conexión significa que el servicio no está disponible.
+ * Llamadas a ms-capacidad. Los ids inexistentes no son un error para ese servicio (se omiten al consultar
+ * y se ignoran al eliminar), así que cualquier estado de error, timeout o fallo de conexión significa que el servicio no está disponible.
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class CapacidadClientAdapter implements CapacidadClientPort {
 
-    private static final String CAPACIDADES_DETALLE_PATH = "/api/capacidades/detalle";
+    private static final String CAPACIDADES_PATH = "/api/capacidades";
+    private static final String CAPACIDADES_DETALLE_PATH = CAPACIDADES_PATH + "/detalle";
     private static final String PARAMETRO_IDS = "ids";
     private static final String SEPARADOR_IDS = ",";
 
@@ -46,6 +47,23 @@ public class CapacidadClientAdapter implements CapacidadClientPort {
                 .doOnNext(capacidades -> avisarSiFaltan(ids.size() - capacidades.size()));
     }
 
+    /**
+     * Se llama dentro de la transacción que elimina el bootcamp, una excepción intencional para poder revertirla
+     * si esto falla. El timeout limita cuánto retiene la conexión y los bloqueos; por eso tampoco hay reintentos.
+     */
+    @Override
+    public Mono<Void> deleteAllByIds(List<Long> ids) {
+        return capacidadWebClient.delete()
+                .uri(uriBuilder -> uriBuilder.path(CAPACIDADES_PATH)
+                        .queryParam(PARAMETRO_IDS, unirIds(ids))
+                        .build())
+                .retrieve()
+                .toBodilessEntity()
+                .timeout(properties.timeoutEliminacion())
+                .onErrorMap(error -> aServicioNoDisponible("eliminación", error))
+                .then();
+    }
+
     private <T> Mono<T> consultarCapacidades(List<Long> ids, Function<List<CapacidadClientResponse>, T> conversor) {
         return capacidadWebClient.get()
                 .uri(uriBuilder -> uriBuilder.path(CAPACIDADES_DETALLE_PATH)
@@ -56,7 +74,7 @@ public class CapacidadClientAdapter implements CapacidadClientPort {
                 .collectList()
                 .map(conversor)
                 .timeout(properties.timeout())
-                .onErrorMap(CapacidadClientAdapter::aServicioNoDisponible);
+                .onErrorMap(error -> aServicioNoDisponible("consulta", error));
     }
 
     private static String unirIds(List<Long> ids) {
@@ -71,8 +89,8 @@ public class CapacidadClientAdapter implements CapacidadClientPort {
         }
     }
 
-    private static TechnicalException aServicioNoDisponible(Throwable error) {
-        log.error("Falló la consulta de capacidades a ms-capacidad", error);
+    private static TechnicalException aServicioNoDisponible(String operacion, Throwable error) {
+        log.error("Falló la {} de capacidades en ms-capacidad", operacion, error);
         return new TechnicalException(TechnicalMessage.CAPACIDAD_SERVICE_ERROR);
     }
 }

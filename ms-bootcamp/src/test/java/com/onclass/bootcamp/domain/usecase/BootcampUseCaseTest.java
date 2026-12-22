@@ -6,6 +6,7 @@ import com.onclass.bootcamp.domain.exception.TechnicalException;
 import com.onclass.bootcamp.domain.model.Bootcamp;
 import com.onclass.bootcamp.domain.spi.BootcampPersistencePort;
 import com.onclass.bootcamp.domain.spi.CapacidadClientPort;
+import com.onclass.bootcamp.domain.spi.TransaccionPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -48,11 +49,14 @@ class BootcampUseCaseTest {
     @Mock
     private CapacidadClientPort capacidadClientPort;
 
+    @Mock
+    private TransaccionPort transaccionPort;
+
     private BootcampUseCase useCase;
 
     @BeforeEach
     void setUp() {
-        useCase = new BootcampUseCase(bootcampPersistencePort, capacidadClientPort);
+        useCase = new BootcampUseCase(bootcampPersistencePort, capacidadClientPort, transaccionPort);
     }
 
     @Test

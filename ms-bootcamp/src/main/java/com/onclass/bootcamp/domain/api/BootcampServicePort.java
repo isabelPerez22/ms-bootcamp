@@ -14,4 +14,9 @@ public interface BootcampServicePort {
      * Retorna la página solicitada; cada bootcamp trae sus capacidades con sus tecnologías.
      */
     Mono<Pagina<BootcampDetalle>> listarBootcamps(ConsultaBootcamps consulta);
+
+    /**
+     * Elimina el bootcamp y las capacidades que solo él usaba. Si algo falla, el bootcamp se conserva.
+     */
+    Mono<Void> eliminarBootcamp(Long id);
 }
