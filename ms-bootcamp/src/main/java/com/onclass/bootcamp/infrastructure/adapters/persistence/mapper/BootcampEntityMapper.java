@@ -6,6 +6,8 @@ import com.onclass.bootcamp.infrastructure.adapters.persistence.entity.BootcampE
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Component
 public class BootcampEntityMapper {
@@ -30,5 +32,17 @@ public class BootcampEntityMapper {
                 .duracionSemanas(entity.duracionSemanas())
                 .capacidadIds(capacidadIds)
                 .build();
+    }
+
+    /**
+     * Une cada bootcamp con sus asociaciones y conserva el orden de los bootcamps recibidos.
+     */
+    public List<Bootcamp> toModels(List<BootcampEntity> entities, List<BootcampCapacidadEntity> asociaciones) {
+        Map<Long, List<Long>> capacidadIdsPorBootcamp = asociaciones.stream()
+                .collect(Collectors.groupingBy(BootcampCapacidadEntity::bootcampId,
+                        Collectors.mapping(BootcampCapacidadEntity::capacidadId, Collectors.toList())));
+        return entities.stream()
+                .map(entity -> toModel(entity, capacidadIdsPorBootcamp.get(entity.id())))
+                .toList();
     }
 }

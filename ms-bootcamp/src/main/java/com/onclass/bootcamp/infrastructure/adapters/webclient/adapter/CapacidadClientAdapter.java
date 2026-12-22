@@ -2,6 +2,7 @@ package com.onclass.bootcamp.infrastructure.adapters.webclient.adapter;
 
 import com.onclass.bootcamp.domain.enums.TechnicalMessage;
 import com.onclass.bootcamp.domain.exception.TechnicalException;
+import com.onclass.bootcamp.domain.model.Capacidad;
 import com.onclass.bootcamp.domain.spi.CapacidadClientPort;
 import com.onclass.bootcamp.infrastructure.adapters.webclient.config.CapacidadClientProperties;
 import com.onclass.bootcamp.infrastructure.adapters.webclient.dto.CapacidadClientResponse;
@@ -14,6 +15,7 @@ import reactor.core.publisher.Mono;
 
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -35,6 +37,16 @@ public class CapacidadClientAdapter implements CapacidadClientPort {
 
     @Override
     public Mono<Set<Long>> findExistingIds(List<Long> ids) {
+        return consultarCapacidades(ids, capacidadClientMapper::toIds);
+    }
+
+    @Override
+    public Mono<List<Capacidad>> findAllByIds(List<Long> ids) {
+        return consultarCapacidades(ids, capacidadClientMapper::toModels)
+                .doOnNext(capacidades -> avisarSiFaltan(ids.size() - capacidades.size()));
+    }
+
+    private <T> Mono<T> consultarCapacidades(List<Long> ids, Function<List<CapacidadClientResponse>, T> conversor) {
         return capacidadWebClient.get()
                 .uri(uriBuilder -> uriBuilder.path(CAPACIDADES_DETALLE_PATH)
                         .queryParam(PARAMETRO_IDS, unirIds(ids))
@@ -42,7 +54,7 @@ public class CapacidadClientAdapter implements CapacidadClientPort {
                 .retrieve()
                 .bodyToFlux(CapacidadClientResponse.class)
                 .collectList()
-                .map(capacidadClientMapper::toIds)
+                .map(conversor)
                 .timeout(properties.timeout())
                 .onErrorMap(CapacidadClientAdapter::aServicioNoDisponible);
     }
@@ -51,6 +63,12 @@ public class CapacidadClientAdapter implements CapacidadClientPort {
         return ids.stream()
                 .map(String::valueOf)
                 .collect(Collectors.joining(SEPARADOR_IDS));
+    }
+
+    private static void avisarSiFaltan(int faltantes) {
+        if (faltantes > 0) {
+            log.warn("ms-capacidad no devolvió {} de las capacidades asociadas; se omiten del listado", faltantes);
+        }
     }
 
     private static TechnicalException aServicioNoDisponible(Throwable error) {

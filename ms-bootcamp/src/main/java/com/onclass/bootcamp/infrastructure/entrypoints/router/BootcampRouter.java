@@ -1,16 +1,22 @@
 package com.onclass.bootcamp.infrastructure.entrypoints.router;
 
 import com.onclass.bootcamp.domain.model.Bootcamp;
+import com.onclass.bootcamp.domain.model.ConsultaBootcamps;
+import com.onclass.bootcamp.infrastructure.entrypoints.dto.BootcampPaginaResponse;
 import com.onclass.bootcamp.infrastructure.entrypoints.dto.BootcampRequest;
 import com.onclass.bootcamp.infrastructure.entrypoints.dto.BootcampResponse;
 import com.onclass.bootcamp.infrastructure.entrypoints.dto.ErrorResponse;
+import com.onclass.bootcamp.infrastructure.entrypoints.dto.ListadoParametros;
 import com.onclass.bootcamp.infrastructure.entrypoints.handler.BootcampHandler;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.parameters.RequestBody;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import org.springdoc.core.annotations.RouterOperation;
+import org.springdoc.core.annotations.RouterOperations;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
@@ -29,39 +35,87 @@ public class BootcampRouter {
     private static final String TAG_BOOTCAMPS = "Bootcamps";
 
     @Bean
-    @RouterOperation(
-            path = BOOTCAMPS_PATH,
-            method = RequestMethod.POST,
-            produces = MediaType.APPLICATION_JSON_VALUE,
-            beanClass = BootcampHandler.class,
-            beanMethod = "registrarBootcamp",
-            operation = @Operation(
-                    operationId = "registrarBootcamp",
-                    summary = "Registrar un bootcamp",
-                    description = "Registra un bootcamp con entre " + Bootcamp.MINIMO_CAPACIDADES + " y "
-                            + Bootcamp.MAXIMO_CAPACIDADES + " capacidades existentes y sin repetir.",
-                    tags = {TAG_BOOTCAMPS},
-                    requestBody = @RequestBody(
-                            required = true,
-                            content = @Content(
-                                    mediaType = MediaType.APPLICATION_JSON_VALUE,
-                                    schema = @Schema(implementation = BootcampRequest.class))),
-                    responses = {
-                            @ApiResponse(responseCode = "201", description = "Bootcamp registrado",
-                                    content = @Content(schema = @Schema(implementation = BootcampResponse.class))),
-                            @ApiResponse(responseCode = "400", description = "Solicitud inválida",
-                                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-                            @ApiResponse(responseCode = "404",
-                                    description = "Alguna capacidad no existe; el mensaje indica cuáles",
-                                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-                            @ApiResponse(responseCode = "500", description = "Error interno",
-                                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-                            @ApiResponse(responseCode = "503", description = "ms-capacidad no responde",
-                                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-                    }))
+    @RouterOperations({
+            @RouterOperation(
+                    path = BOOTCAMPS_PATH,
+                    method = RequestMethod.POST,
+                    produces = MediaType.APPLICATION_JSON_VALUE,
+                    beanClass = BootcampHandler.class,
+                    beanMethod = "registrarBootcamp",
+                    operation = @Operation(
+                            operationId = "registrarBootcamp",
+                            summary = "Registrar un bootcamp",
+                            description = "Registra un bootcamp con entre " + Bootcamp.MINIMO_CAPACIDADES + " y "
+                                    + Bootcamp.MAXIMO_CAPACIDADES + " capacidades existentes y sin repetir.",
+                            tags = {TAG_BOOTCAMPS},
+                            requestBody = @RequestBody(
+                                    required = true,
+                                    content = @Content(
+                                            mediaType = MediaType.APPLICATION_JSON_VALUE,
+                                            schema = @Schema(implementation = BootcampRequest.class))),
+                            responses = {
+                                    @ApiResponse(responseCode = "201", description = "Bootcamp registrado",
+                                            content = @Content(schema = @Schema(implementation = BootcampResponse.class))),
+                                    @ApiResponse(responseCode = "400", description = "Solicitud inválida",
+                                            content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+                                    @ApiResponse(responseCode = "404",
+                                            description = "Alguna capacidad no existe; el mensaje indica cuáles",
+                                            content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+                                    @ApiResponse(responseCode = "500", description = "Error interno",
+                                            content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+                                    @ApiResponse(responseCode = "503", description = "ms-capacidad no responde",
+                                            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+                            })),
+            @RouterOperation(
+                    path = BOOTCAMPS_PATH,
+                    method = RequestMethod.GET,
+                    produces = MediaType.APPLICATION_JSON_VALUE,
+                    beanClass = BootcampHandler.class,
+                    beanMethod = "listarBootcamps",
+                    operation = @Operation(
+                            operationId = "listarBootcamps",
+                            summary = "Listar bootcamps",
+                            description = "Retorna una página de bootcamps con sus capacidades y las tecnologías de cada "
+                                    + "una. Los empates se ordenan por id. Una página sin resultados responde content vacío.",
+                            tags = {TAG_BOOTCAMPS},
+                            parameters = {
+                                    @Parameter(name = ListadoParametros.PAGE, in = ParameterIn.QUERY,
+                                            description = "Número de página, desde 0",
+                                            schema = @Schema(type = "integer", minimum = "" + ConsultaBootcamps.PAGINA_MINIMA,
+                                                    defaultValue = ListadoParametros.PAGE_POR_DEFECTO)),
+                                    @Parameter(name = ListadoParametros.SIZE, in = ParameterIn.QUERY,
+                                            description = "Cantidad de bootcamps por página",
+                                            schema = @Schema(type = "integer", minimum = "" + ConsultaBootcamps.TAMANIO_MINIMO,
+                                                    maximum = "" + ConsultaBootcamps.TAMANIO_MAXIMO,
+                                                    defaultValue = ListadoParametros.SIZE_POR_DEFECTO)),
+                                    @Parameter(name = ListadoParametros.SORT_BY, in = ParameterIn.QUERY,
+                                            description = "Campo de orden",
+                                            schema = @Schema(type = "string",
+                                                    allowableValues = {ListadoParametros.SORT_BY_NOMBRE,
+                                                            ListadoParametros.SORT_BY_CANTIDAD_CAPACIDADES},
+                                                    defaultValue = ListadoParametros.SORT_BY_POR_DEFECTO)),
+                                    @Parameter(name = ListadoParametros.DIRECTION, in = ParameterIn.QUERY,
+                                            description = "Sentido del orden",
+                                            schema = @Schema(type = "string",
+                                                    allowableValues = {ListadoParametros.DIRECTION_ASC,
+                                                            ListadoParametros.DIRECTION_DESC},
+                                                    defaultValue = ListadoParametros.DIRECTION_POR_DEFECTO))
+                            },
+                            responses = {
+                                    @ApiResponse(responseCode = "200", description = "Página de bootcamps",
+                                            content = @Content(schema = @Schema(implementation = BootcampPaginaResponse.class))),
+                                    @ApiResponse(responseCode = "400", description = "Parámetros de página u orden inválidos",
+                                            content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+                                    @ApiResponse(responseCode = "500", description = "Error interno",
+                                            content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+                                    @ApiResponse(responseCode = "503", description = "ms-capacidad no responde",
+                                            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+                            }))
+    })
     public RouterFunction<ServerResponse> bootcampRoutes(BootcampHandler bootcampHandler) {
         return RouterFunctions.route()
                 .POST(BOOTCAMPS_PATH, bootcampHandler::registrarBootcamp)
+                .GET(BOOTCAMPS_PATH, bootcampHandler::listarBootcamps)
                 .build();
     }
 }

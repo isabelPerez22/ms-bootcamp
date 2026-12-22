@@ -1,78 +1,31 @@
 package com.onclass.bootcamp.infrastructure.entrypoints.router;
 
-import com.onclass.bootcamp.TestcontainersConfiguration;
 import com.onclass.bootcamp.domain.enums.TechnicalMessage;
 import com.onclass.bootcamp.infrastructure.adapters.persistence.entity.BootcampCapacidadEntity;
 import com.onclass.bootcamp.infrastructure.adapters.persistence.entity.BootcampEntity;
 import com.onclass.bootcamp.infrastructure.entrypoints.dto.BootcampRequest;
-import mockwebserver3.MockResponse;
-import mockwebserver3.MockWebServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.ApplicationContext;
-import org.springframework.context.annotation.Import;
-import org.springframework.data.r2dbc.core.R2dbcEntityTemplate;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import reactor.test.StepVerifier;
 
-import java.io.IOException;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import static com.onclass.bootcamp.infrastructure.entrypoints.router.BootcampRouter.BOOTCAMPS_PATH;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Contexto completo con MySQL en Testcontainers y ms-capacidad simulado, con las tablas limpias en cada test. */
-@SpringBootTest
-@Import(TestcontainersConfiguration.class)
-class BootcampRouterIntegrationTest {
+class BootcampRouterIntegrationTest extends BootcampIntegrationTestBase {
 
     private static final String NOMBRE = "Bootcamp Backend";
     private static final String DESCRIPCION = "Formación en servicios reactivos";
     private static final LocalDate FECHA = LocalDate.of(2027, 2, 1);
     private static final int SEMANAS = 12;
-
-    private static MockWebServer servidorCapacidades;
-
-    @Autowired
-    private R2dbcEntityTemplate entityTemplate;
-
-    @Autowired
-    private ApplicationContext applicationContext;
-
-    private WebTestClient webTestClient;
-    private int peticionesPrevias;
-
-    // Sin cierre explícito: el contexto de Spring queda en caché apuntando a este servidor
-    @DynamicPropertySource
-    static void configurarServicioDeCapacidades(DynamicPropertyRegistry registry) throws IOException {
-        servidorCapacidades = new MockWebServer();
-        servidorCapacidades.start();
-        registry.add("services.capacidad.url",
-                () -> "http://" + servidorCapacidades.getHostName() + ":" + servidorCapacidades.getPort());
-    }
-
-    @BeforeEach
-    void prepararEscenario() {
-        webTestClient = WebTestClient.bindToApplicationContext(applicationContext).build();
-        peticionesPrevias = servidorCapacidades.getRequestCount();
-        StepVerifier.create(entityTemplate.delete(BootcampCapacidadEntity.class).all()
-                        .then(entityTemplate.delete(BootcampEntity.class).all()))
-                .expectNextCount(1)
-                .verifyComplete();
-    }
 
     @Test
     void registrarBootcamp_conDatosValidos_responde201ConElRecurso() {
@@ -152,7 +105,7 @@ class BootcampRouterIntegrationTest {
     @Test
     void registrarBootcamp_conServicioDeCapacidadesCaido_responde503YNoGuarda() {
         // Given
-        servidorCapacidades.enqueue(new MockResponse.Builder().code(500).build());
+        simularServicioDeCapacidadesCaido();
 
         // When / Then
         verificarError(registrar(List.of(1L, 2L)), TechnicalMessage.CAPACIDAD_SERVICE_ERROR);
@@ -222,32 +175,8 @@ class BootcampRouterIntegrationTest {
                 """.formatted(NOMBRE, DESCRIPCION, fecha, duracion);
     }
 
-    private static void simularCapacidadesExistentes(Long... ids) {
-        String cuerpo = Stream.of(ids)
-                .map(id -> "{\"id\": %d, \"nombre\": \"Capacidad %d\", \"tecnologias\": []}".formatted(id, id))
-                .collect(Collectors.joining(",", "[", "]"));
-        servidorCapacidades.enqueue(new MockResponse.Builder()
-                .code(200)
-                .addHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
-                .body(cuerpo)
-                .build());
-    }
-
-    private static void verificarError(WebTestClient.ResponseSpec respuesta, TechnicalMessage esperado) {
-        verificarError(respuesta, esperado, esperado.getMessage());
-    }
-
-    private static void verificarError(WebTestClient.ResponseSpec respuesta, TechnicalMessage esperado,
-                                       String mensaje) {
-        respuesta.expectStatus().isEqualTo(esperado.getHttpStatus())
-                .expectBody()
-                .jsonPath("$.code").isEqualTo(esperado.getCode())
-                .jsonPath("$.message").isEqualTo(mensaje)
-                .jsonPath("$.timestamp").exists();
-    }
-
     private void verificarQueNoSeConsultoNiGuardo() {
-        assertThat(servidorCapacidades.getRequestCount()).isEqualTo(peticionesPrevias);
+        assertThat(contarPeticionesACapacidades()).isZero();
         verificarQueNoHayDatosGuardados();
     }
 

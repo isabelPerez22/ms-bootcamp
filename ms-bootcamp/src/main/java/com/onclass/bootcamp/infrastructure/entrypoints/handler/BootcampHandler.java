@@ -3,9 +3,13 @@ package com.onclass.bootcamp.infrastructure.entrypoints.handler;
 import com.onclass.bootcamp.domain.api.BootcampServicePort;
 import com.onclass.bootcamp.domain.enums.TechnicalMessage;
 import com.onclass.bootcamp.domain.exception.BusinessException;
+import com.onclass.bootcamp.domain.model.ConsultaBootcamps;
+import com.onclass.bootcamp.infrastructure.entrypoints.dto.BootcampPaginaResponse;
 import com.onclass.bootcamp.infrastructure.entrypoints.dto.BootcampRequest;
 import com.onclass.bootcamp.infrastructure.entrypoints.dto.BootcampResponse;
+import com.onclass.bootcamp.infrastructure.entrypoints.dto.ListadoParametros;
 import com.onclass.bootcamp.infrastructure.entrypoints.mapper.BootcampDtoMapper;
+import com.onclass.bootcamp.infrastructure.entrypoints.mapper.ListadoDtoMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -22,6 +26,7 @@ public class BootcampHandler {
 
     private final BootcampServicePort bootcampServicePort;
     private final BootcampDtoMapper bootcampDtoMapper;
+    private final ListadoDtoMapper listadoDtoMapper;
     private final ErrorHandlerUtil errorHandlerUtil;
 
     public Mono<ServerResponse> registrarBootcamp(ServerRequest request) {
@@ -33,6 +38,28 @@ public class BootcampHandler {
                 .map(bootcampDtoMapper::toResponse)
                 .flatMap(BootcampHandler::crearRespuestaCreada)
                 .onErrorResume(errorHandlerUtil::handleError);
+    }
+
+    public Mono<ServerResponse> listarBootcamps(ServerRequest request) {
+        return Mono.fromSupplier(() -> leerConsulta(request))
+                .flatMap(bootcampServicePort::listarBootcamps)
+                .map(listadoDtoMapper::toResponse)
+                .flatMap(BootcampHandler::crearRespuestaOk)
+                .onErrorResume(errorHandlerUtil::handleError);
+    }
+
+    private ConsultaBootcamps leerConsulta(ServerRequest request) {
+        return listadoDtoMapper.toConsulta(
+                request.queryParam(ListadoParametros.PAGE).orElse(ListadoParametros.PAGE_POR_DEFECTO),
+                request.queryParam(ListadoParametros.SIZE).orElse(ListadoParametros.SIZE_POR_DEFECTO),
+                request.queryParam(ListadoParametros.SORT_BY).orElse(ListadoParametros.SORT_BY_POR_DEFECTO),
+                request.queryParam(ListadoParametros.DIRECTION).orElse(ListadoParametros.DIRECTION_POR_DEFECTO));
+    }
+
+    private static Mono<ServerResponse> crearRespuestaOk(BootcampPaginaResponse pagina) {
+        return ServerResponse.ok()
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(pagina);
     }
 
     private static Mono<ServerResponse> crearRespuestaCreada(BootcampResponse bootcamp) {
