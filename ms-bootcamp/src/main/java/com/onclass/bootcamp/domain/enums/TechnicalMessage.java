@@ -16,6 +16,8 @@ public enum TechnicalMessage {
     CAPACIDADES_DUPLICADAS("BOO-400-5", "No se permiten capacidades repetidas", 400),
     INVALID_FECHA("BOO-400-6", "La fecha de lanzamiento es obligatoria y debe ser válida, con formato AAAA-MM-DD", 400),
     INVALID_DURACION("BOO-400-7", "La duración en semanas es obligatoria y debe ser un entero mayor que 0", 400),
+    INVALID_PAGINACION("BOO-400-8", "page debe ser mínimo 0 y size debe estar entre 1 y 50", 400),
+    INVALID_ORDEN("BOO-400-9", "sortBy admite nombre o cantidadCapacidades y direction admite asc o desc", 400),
     CAPACIDAD_NOT_FOUND("BOO-404-1", "Una o más capacidades no existen", 404),
     BOOTCAMP_NOT_FOUND("BOO-404-2", "Bootcamp no encontrado", 404),
     CAPACIDAD_SERVICE_ERROR("BOO-503-1", "Error al comunicarse con el servicio de capacidad", 503),

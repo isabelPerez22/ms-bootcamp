@@ -2,6 +2,8 @@ package com.onclass.bootcamp.infrastructure.adapters.webclient.adapter;
 
 import com.onclass.bootcamp.domain.enums.TechnicalMessage;
 import com.onclass.bootcamp.domain.exception.TechnicalException;
+import com.onclass.bootcamp.domain.model.Capacidad;
+import com.onclass.bootcamp.domain.model.Tecnologia;
 import com.onclass.bootcamp.infrastructure.adapters.webclient.config.CapacidadClientProperties;
 import com.onclass.bootcamp.infrastructure.adapters.webclient.mapper.CapacidadClientMapper;
 import mockwebserver3.MockResponse;
@@ -10,11 +12,15 @@ import mockwebserver3.RecordedRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
 import java.io.IOException;
@@ -25,6 +31,7 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@ExtendWith(OutputCaptureExtension.class)
 class CapacidadClientAdapterTest {
 
     private static final List<Long> IDS = List.of(1L, 2L, 3L);
@@ -115,6 +122,57 @@ class CapacidadClientAdapterTest {
         verificarErrorDelServicio(adapter);
     }
 
+    @Test
+    void findAllByIds_conRespuesta200_retornaCadaCapacidadConSusTecnologiasEnUnaSolaPeticion() {
+        // Given
+        servidor.enqueue(respuestaJson("""
+                [{"id": 1, "nombre": "Backend", "tecnologias": [{"id": 7, "nombre": "Java"}, {"id": 8, "nombre": "SQL"}]},
+                 {"id": 2, "nombre": "Datos", "tecnologias": []},
+                 {"id": 3, "nombre": "Nube"}]
+                """).build());
+
+        // When / Then
+        StepVerifier.create(crearAdapter(TIMEOUT_HOLGADO).findAllByIds(IDS))
+                .expectNext(List.of(
+                        new Capacidad(1L, "Backend", List.of(new Tecnologia(7L, "Java"), new Tecnologia(8L, "SQL"))),
+                        new Capacidad(2L, "Datos", List.of()),
+                        new Capacidad(3L, "Nube", List.of())))
+                .verifyComplete();
+        assertThat(servidor.getRequestCount()).isEqualTo(1);
+    }
+
+    @Test
+    void findAllByIds_cuandoFaltanCapacidades_retornaLasEncontradasYLoAvisaEnElLog(CapturedOutput output) {
+        // Given
+        servidor.enqueue(respuestaJson("""
+                [{"id": 1, "nombre": "Backend", "tecnologias": []}]
+                """).build());
+
+        // When / Then
+        StepVerifier.create(crearAdapter(TIMEOUT_HOLGADO).findAllByIds(IDS))
+                .expectNext(List.of(new Capacidad(1L, "Backend", List.of())))
+                .verifyComplete();
+        assertThat(output).contains("ms-capacidad no devolvió 2 de las capacidades asociadas");
+    }
+
+    @Test
+    void findAllByIds_conRespuesta500_fallaConErrorDelServicio() {
+        // Given
+        servidor.enqueue(new MockResponse.Builder().code(500).build());
+
+        // When / Then
+        verificarErrorDelServicio(crearAdapter(TIMEOUT_HOLGADO).findAllByIds(IDS));
+    }
+
+    @Test
+    void findAllByIds_cuandoLaRespuestaSuperaElTimeout_fallaConErrorDelServicio() {
+        // Given
+        servidor.enqueue(respuestaJson("[]").headersDelay(DEMORA_RESPUESTA_SEGUNDOS, TimeUnit.SECONDS).build());
+
+        // When / Then
+        verificarErrorDelServicio(crearAdapter(TIMEOUT_CORTO).findAllByIds(IDS));
+    }
+
     private CapacidadClientAdapter crearAdapter(Duration timeout) {
         String url = "http://" + servidor.getHostName() + ":" + servidor.getPort();
         return new CapacidadClientAdapter(
@@ -122,7 +180,11 @@ class CapacidadClientAdapterTest {
     }
 
     private static void verificarErrorDelServicio(CapacidadClientAdapter adapter) {
-        StepVerifier.create(adapter.findExistingIds(IDS))
+        verificarErrorDelServicio(adapter.findExistingIds(IDS));
+    }
+
+    private static void verificarErrorDelServicio(Mono<?> resultado) {
+        StepVerifier.create(resultado)
                 .expectErrorSatisfies(error -> {
                     assertThat(error).isInstanceOf(TechnicalException.class);
                     assertThat(((TechnicalException) error).getTechnicalMessage())
