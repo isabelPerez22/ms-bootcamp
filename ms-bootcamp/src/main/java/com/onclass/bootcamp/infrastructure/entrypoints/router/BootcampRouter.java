@@ -5,12 +5,15 @@ import com.onclass.bootcamp.domain.model.ConsultaBootcamps;
 import com.onclass.bootcamp.infrastructure.entrypoints.dto.BootcampPaginaResponse;
 import com.onclass.bootcamp.infrastructure.entrypoints.dto.BootcampRequest;
 import com.onclass.bootcamp.infrastructure.entrypoints.dto.BootcampResponse;
+import com.onclass.bootcamp.infrastructure.entrypoints.dto.BootcampResumenResponse;
 import com.onclass.bootcamp.infrastructure.entrypoints.dto.ErrorResponse;
 import com.onclass.bootcamp.infrastructure.entrypoints.dto.ListadoParametros;
 import com.onclass.bootcamp.infrastructure.entrypoints.handler.BootcampHandler;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.Explode;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.parameters.RequestBody;
@@ -33,6 +36,7 @@ public class BootcampRouter {
 
     public static final String BOOTCAMPS_PATH = "/api/bootcamps";
     public static final String BOOTCAMP_POR_ID_PATH = BOOTCAMPS_PATH + "/{" + BootcampHandler.VARIABLE_ID + "}";
+    public static final String BOOTCAMPS_DETALLE_PATH = BOOTCAMPS_PATH + "/detalle";
     private static final String TAG_BOOTCAMPS = "Bootcamps";
 
     @Bean
@@ -113,6 +117,35 @@ public class BootcampRouter {
                                             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
                             })),
             @RouterOperation(
+                    path = BOOTCAMPS_DETALLE_PATH,
+                    method = RequestMethod.GET,
+                    produces = MediaType.APPLICATION_JSON_VALUE,
+                    beanClass = BootcampHandler.class,
+                    beanMethod = "consultarBootcampsPorIds",
+                    operation = @Operation(
+                            operationId = "consultarBootcampsPorIds",
+                            summary = "Consultar bootcamps por ids",
+                            description = "Retorna id, nombre, fecha de lanzamiento y duración de los bootcamps encontrados. "
+                                    + "Los ids que no existen se omiten; si no hay ninguno, la lista es vacía.",
+                            tags = {TAG_BOOTCAMPS},
+                            parameters = @Parameter(
+                                    name = BootcampHandler.PARAMETRO_IDS,
+                                    in = ParameterIn.QUERY,
+                                    required = true,
+                                    description = "Ids separados por comas",
+                                    example = "1,2",
+                                    explode = Explode.FALSE,
+                                    array = @ArraySchema(schema = @Schema(type = "integer", format = "int64"))),
+                            responses = {
+                                    @ApiResponse(responseCode = "200", description = "Bootcamps encontrados",
+                                            content = @Content(array = @ArraySchema(
+                                                    schema = @Schema(implementation = BootcampResumenResponse.class)))),
+                                    @ApiResponse(responseCode = "400", description = "Parámetro ids ausente, vacío o no numérico",
+                                            content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+                                    @ApiResponse(responseCode = "500", description = "Error interno",
+                                            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+                            })),
+            @RouterOperation(
                     path = BOOTCAMP_POR_ID_PATH,
                     method = RequestMethod.DELETE,
                     produces = MediaType.APPLICATION_JSON_VALUE,
@@ -146,6 +179,7 @@ public class BootcampRouter {
         return RouterFunctions.route()
                 .POST(BOOTCAMPS_PATH, bootcampHandler::registrarBootcamp)
                 .GET(BOOTCAMPS_PATH, bootcampHandler::listarBootcamps)
+                .GET(BOOTCAMPS_DETALLE_PATH, bootcampHandler::consultarBootcampsPorIds)
                 .DELETE(BOOTCAMP_POR_ID_PATH, bootcampHandler::eliminarBootcamp)
                 .build();
     }

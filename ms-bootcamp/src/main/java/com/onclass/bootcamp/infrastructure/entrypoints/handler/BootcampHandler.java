@@ -4,7 +4,6 @@ import com.onclass.bootcamp.domain.api.BootcampServicePort;
 import com.onclass.bootcamp.domain.enums.TechnicalMessage;
 import com.onclass.bootcamp.domain.exception.BusinessException;
 import com.onclass.bootcamp.domain.model.ConsultaBootcamps;
-import com.onclass.bootcamp.infrastructure.entrypoints.dto.BootcampPaginaResponse;
 import com.onclass.bootcamp.infrastructure.entrypoints.dto.BootcampRequest;
 import com.onclass.bootcamp.infrastructure.entrypoints.dto.BootcampResponse;
 import com.onclass.bootcamp.infrastructure.entrypoints.dto.ListadoParametros;
@@ -19,12 +18,16 @@ import org.springframework.web.reactive.function.server.ServerRequest;
 import org.springframework.web.reactive.function.server.ServerResponse;
 import reactor.core.publisher.Mono;
 
+import java.util.List;
+
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class BootcampHandler {
 
     public static final String VARIABLE_ID = "id";
+    public static final String PARAMETRO_IDS = "ids";
+    private static final String SIN_IDS = "";
 
     private final BootcampServicePort bootcampServicePort;
     private final BootcampDtoMapper bootcampDtoMapper;
@@ -50,6 +53,14 @@ public class BootcampHandler {
                 .onErrorResume(errorHandlerUtil::handleError);
     }
 
+    public Mono<ServerResponse> consultarBootcampsPorIds(ServerRequest request) {
+        return leerIds(request)
+                .flatMap(bootcampServicePort::consultarBootcampsPorIds)
+                .map(listadoDtoMapper::toResumenResponse)
+                .flatMap(BootcampHandler::crearRespuestaOk)
+                .onErrorResume(errorHandlerUtil::handleError);
+    }
+
     public Mono<ServerResponse> eliminarBootcamp(ServerRequest request) {
         return leerId(request)
                 .flatMap(id -> bootcampServicePort.eliminarBootcamp(id)
@@ -63,6 +74,10 @@ public class BootcampHandler {
                 .onErrorMap(NumberFormatException.class, error -> new BusinessException(TechnicalMessage.INVALID_ID));
     }
 
+    private Mono<List<Long>> leerIds(ServerRequest request) {
+        return Mono.fromSupplier(() -> listadoDtoMapper.toIds(request.queryParam(PARAMETRO_IDS).orElse(SIN_IDS)));
+    }
+
     private ConsultaBootcamps leerConsulta(ServerRequest request) {
         return listadoDtoMapper.toConsulta(
                 request.queryParam(ListadoParametros.PAGE).orElse(ListadoParametros.PAGE_POR_DEFECTO),
@@ -71,10 +86,10 @@ public class BootcampHandler {
                 request.queryParam(ListadoParametros.DIRECTION).orElse(ListadoParametros.DIRECTION_POR_DEFECTO));
     }
 
-    private static Mono<ServerResponse> crearRespuestaOk(BootcampPaginaResponse pagina) {
+    private static Mono<ServerResponse> crearRespuestaOk(Object cuerpo) {
         return ServerResponse.ok()
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(pagina);
+                .bodyValue(cuerpo);
     }
 
     private static Mono<ServerResponse> crearRespuestaCreada(BootcampResponse bootcamp) {
