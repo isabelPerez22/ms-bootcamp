@@ -4,8 +4,12 @@ import com.onclass.bootcamp.domain.enums.TechnicalMessage;
 import com.onclass.bootcamp.domain.exception.BusinessException;
 import com.onclass.bootcamp.domain.exception.TechnicalException;
 import com.onclass.bootcamp.domain.model.Bootcamp;
+import com.onclass.bootcamp.domain.model.BootcampDetalle;
+import com.onclass.bootcamp.domain.model.Capacidad;
+import com.onclass.bootcamp.domain.model.Tecnologia;
 import com.onclass.bootcamp.domain.spi.BootcampPersistencePort;
 import com.onclass.bootcamp.domain.spi.CapacidadClientPort;
+import com.onclass.bootcamp.domain.spi.ReporteClientPort;
 import com.onclass.bootcamp.domain.spi.TransaccionPort;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,13 +26,14 @@ import reactor.test.StepVerifier;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Set;
 import java.util.stream.LongStream;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -52,11 +57,15 @@ class BootcampUseCaseTest {
     @Mock
     private TransaccionPort transaccionPort;
 
+    @Mock
+    private ReporteClientPort reporteClientPort;
+
     private BootcampUseCase useCase;
 
     @BeforeEach
     void setUp() {
-        useCase = new BootcampUseCase(bootcampPersistencePort, capacidadClientPort, transaccionPort);
+        useCase = new BootcampUseCase(
+                bootcampPersistencePort, capacidadClientPort, transaccionPort, reporteClientPort);
     }
 
     @Test
@@ -70,6 +79,37 @@ class BootcampUseCaseTest {
                 .expectNext(BOOTCAMP_VALIDO.toBuilder().id(ID_GENERADO).build())
                 .verifyComplete();
         verify(bootcampPersistencePort).save(BOOTCAMP_VALIDO);
+    }
+
+    @Test
+    void registrarBootcamp_conDatosValidos_enviaElReporteConLasCapacidadesYaConsultadas() {
+        // Given
+        simularCapacidadesExistentes(1L, 2L);
+        simularGuardado();
+
+        // When
+        verificarRegistroExitoso(BOOTCAMP_VALIDO);
+
+        // Then
+        verify(reporteClientPort).enviarReporte(new BootcampDetalle(ID_GENERADO, BOOTCAMP_VALIDO.nombre(),
+                BOOTCAMP_VALIDO.descripcion(), BOOTCAMP_VALIDO.fechaLanzamiento(), BOOTCAMP_VALIDO.duracionSemanas(),
+                List.of(crearCapacidad(1L), crearCapacidad(2L))));
+        verify(capacidadClientPort).findAllByIds(BOOTCAMP_VALIDO.capacidadIds());
+        verifyNoMoreInteractions(capacidadClientPort);
+    }
+
+    @Test
+    void registrarBootcamp_cuandoFallaElGuardado_propagaElErrorYNoEnviaElReporte() {
+        // Given
+        TechnicalException fallo = new TechnicalException(TechnicalMessage.INTERNAL_ERROR);
+        simularCapacidadesExistentes(1L, 2L);
+        when(bootcampPersistencePort.save(any())).thenReturn(Mono.error(fallo));
+
+        // When / Then
+        StepVerifier.create(useCase.registrarBootcamp(BOOTCAMP_VALIDO))
+                .expectErrorSatisfies(error -> assertThat(error).isSameAs(fallo))
+                .verify();
+        verifyNoInteractions(reporteClientPort);
     }
 
     @ParameterizedTest
@@ -197,20 +237,20 @@ class BootcampUseCaseTest {
                     assertThat(error).hasMessage(TechnicalMessage.CAPACIDAD_NOT_FOUND.getMessage() + ": 98, 99");
                 })
                 .verify();
-        verifyNoInteractions(bootcampPersistencePort);
+        verifyNoInteractions(bootcampPersistencePort, reporteClientPort);
     }
 
     @Test
     void registrarBootcamp_conServicioDeCapacidadesCaido_propagaElErrorYNoGuarda() {
         // Given
         TechnicalException caida = new TechnicalException(TechnicalMessage.CAPACIDAD_SERVICE_ERROR);
-        when(capacidadClientPort.findExistingIds(any())).thenReturn(Mono.error(caida));
+        when(capacidadClientPort.findAllByIds(any())).thenReturn(Mono.error(caida));
 
         // When / Then
         StepVerifier.create(useCase.registrarBootcamp(BOOTCAMP_VALIDO))
                 .expectErrorSatisfies(error -> assertThat(error).isSameAs(caida))
                 .verify();
-        verifyNoInteractions(bootcampPersistencePort);
+        verifyNoInteractions(bootcampPersistencePort, reporteClientPort);
     }
 
     private void verificarRegistroExitoso(Bootcamp bootcamp) {
@@ -224,7 +264,7 @@ class BootcampUseCaseTest {
         StepVerifier.create(useCase.registrarBootcamp(bootcamp))
                 .expectErrorSatisfies(error -> verificarErrorDeNegocio(error, esperado))
                 .verify();
-        verifyNoInteractions(capacidadClientPort, bootcampPersistencePort);
+        verifyNoInteractions(capacidadClientPort, bootcampPersistencePort, reporteClientPort);
     }
 
     private static void verificarErrorDeNegocio(Throwable error, TechnicalMessage esperado) {
@@ -233,7 +273,12 @@ class BootcampUseCaseTest {
     }
 
     private void simularCapacidadesExistentes(Long... ids) {
-        when(capacidadClientPort.findExistingIds(any())).thenReturn(Mono.just(Set.of(ids)));
+        when(capacidadClientPort.findAllByIds(any())).thenReturn(Mono.just(
+                Stream.of(ids).map(BootcampUseCaseTest::crearCapacidad).toList()));
+    }
+
+    private static Capacidad crearCapacidad(Long id) {
+        return new Capacidad(id, "Capacidad " + id, List.of(new Tecnologia(id * 10, "Tecnología " + id * 10)));
     }
 
     private void simularGuardado() {

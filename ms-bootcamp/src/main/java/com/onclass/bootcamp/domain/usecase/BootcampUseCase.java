@@ -11,6 +11,7 @@ import com.onclass.bootcamp.domain.model.ConsultaBootcamps;
 import com.onclass.bootcamp.domain.model.Pagina;
 import com.onclass.bootcamp.domain.spi.BootcampPersistencePort;
 import com.onclass.bootcamp.domain.spi.CapacidadClientPort;
+import com.onclass.bootcamp.domain.spi.ReporteClientPort;
 import com.onclass.bootcamp.domain.spi.TransaccionPort;
 import lombok.RequiredArgsConstructor;
 import reactor.core.publisher.Mono;
@@ -30,6 +31,7 @@ public class BootcampUseCase implements BootcampServicePort {
     private final BootcampPersistencePort bootcampPersistencePort;
     private final CapacidadClientPort capacidadClientPort;
     private final TransaccionPort transaccionPort;
+    private final ReporteClientPort reporteClientPort;
 
     @Override
     public Mono<Bootcamp> registrarBootcamp(Bootcamp bootcamp) {
@@ -37,8 +39,8 @@ public class BootcampUseCase implements BootcampServicePort {
                 .switchIfEmpty(Mono.error(() -> new BusinessException(TechnicalMessage.INVALID_REQUEST)))
                 .map(BootcampUseCase::normalizar)
                 .flatMap(BootcampValidator::validar)
-                .flatMap(this::verificarCapacidadesExistentes)
-                .flatMap(bootcampPersistencePort::save);
+                .flatMap(valido -> buscarCapacidadesExistentes(valido.capacidadIds())
+                        .flatMap(capacidadesPorId -> guardarYReportar(valido, capacidadesPorId)));
     }
 
     @Override
@@ -97,12 +99,20 @@ public class BootcampUseCase implements BootcampServicePort {
         return valor == null ? null : valor.trim();
     }
 
-    private Mono<Bootcamp> verificarCapacidadesExistentes(Bootcamp bootcamp) {
-        return capacidadClientPort.findExistingIds(bootcamp.capacidadIds())
-                .map(existentes -> buscarFaltantes(bootcamp.capacidadIds(), existentes))
-                .flatMap(faltantes -> faltantes.isEmpty()
-                        ? Mono.just(bootcamp)
-                        : Mono.error(crearErrorCapacidadesInexistentes(faltantes)));
+    private Mono<Map<Long, Capacidad>> buscarCapacidadesExistentes(List<Long> ids) {
+        return buscarCapacidadesPorId(ids)
+                .flatMap(capacidadesPorId -> {
+                    List<Long> faltantes = buscarFaltantes(ids, capacidadesPorId.keySet());
+                    return faltantes.isEmpty()
+                            ? Mono.just(capacidadesPorId)
+                            : Mono.error(crearErrorCapacidadesInexistentes(faltantes));
+                });
+    }
+
+    // save emite el bootcamp después del commit, así que nunca se reporta uno que no quedó registrado
+    private Mono<Bootcamp> guardarYReportar(Bootcamp bootcamp, Map<Long, Capacidad> capacidadesPorId) {
+        return bootcampPersistencePort.save(bootcamp)
+                .doOnNext(guardado -> reporteClientPort.enviarReporte(crearDetalle(guardado, capacidadesPorId)));
     }
 
     private static List<Long> buscarFaltantes(List<Long> solicitados, Set<Long> existentes) {

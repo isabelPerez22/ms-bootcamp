@@ -4,8 +4,10 @@ import com.onclass.bootcamp.TestcontainersConfiguration;
 import com.onclass.bootcamp.domain.enums.TechnicalMessage;
 import com.onclass.bootcamp.infrastructure.adapters.persistence.entity.BootcampCapacidadEntity;
 import com.onclass.bootcamp.infrastructure.adapters.persistence.entity.BootcampEntity;
+import mockwebserver3.Dispatcher;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
+import mockwebserver3.RecordedRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -25,11 +27,12 @@ import java.io.IOException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-/** Contexto completo con MySQL en Testcontainers y ms-capacidad simulado, con las tablas limpias en cada test. */
+/** Contexto completo con MySQL en Testcontainers y ms-capacidad y ms-reporte simulados, con las tablas limpias en cada test. */
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
 abstract class BootcampIntegrationTestBase {
@@ -39,8 +42,11 @@ abstract class BootcampIntegrationTestBase {
     protected static final int SEMANAS = 12;
     /** Corto para no esperar los 5 s de producción. */
     private static final String TIMEOUT_ELIMINACION = "1s";
+    /** Corta para que los reintentos a ms-reporte terminen pronto. */
+    private static final String ESPERA_INICIAL_REPORTE = "10ms";
 
     protected static MockWebServer servidorCapacidades;
+    protected static MockWebServer servidorReportes;
 
     @Autowired
     protected R2dbcEntityTemplate entityTemplate;
@@ -52,22 +58,28 @@ abstract class BootcampIntegrationTestBase {
 
     private int peticionesPrevias;
 
-    // Sin cierre explícito: el contexto de Spring queda en caché apuntando a este servidor
+    // Sin cierre explícito: el contexto de Spring queda en caché apuntando a estos servidores
     @DynamicPropertySource
-    static void configurarServicioDeCapacidades(DynamicPropertyRegistry registry) throws IOException {
+    static void configurarServiciosExternos(DynamicPropertyRegistry registry) throws IOException {
         if (servidorCapacidades == null) {
             servidorCapacidades = new MockWebServer();
             servidorCapacidades.start();
+            servidorReportes = new MockWebServer();
+            servidorReportes.start();
         }
         registry.add("services.capacidad.url",
                 () -> "http://" + servidorCapacidades.getHostName() + ":" + servidorCapacidades.getPort());
         registry.add("services.capacidad.timeout-eliminacion", () -> TIMEOUT_ELIMINACION);
+        registry.add("services.reporte.url",
+                () -> "http://" + servidorReportes.getHostName() + ":" + servidorReportes.getPort());
+        registry.add("services.reporte.espera-inicial", () -> ESPERA_INICIAL_REPORTE);
     }
 
     @BeforeEach
     void prepararEscenario() {
         webTestClient = WebTestClient.bindToApplicationContext(applicationContext).build();
         peticionesPrevias = servidorCapacidades.getRequestCount();
+        simularServicioDeReportes(() -> new MockResponse.Builder().code(204).build());
         StepVerifier.create(entityTemplate.delete(BootcampCapacidadEntity.class).all()
                         .then(entityTemplate.delete(BootcampEntity.class).all()))
                 .expectNextCount(1)
@@ -108,6 +120,19 @@ abstract class BootcampIntegrationTestBase {
 
     protected static void simularServicioDeCapacidadesCaido() {
         servidorCapacidades.enqueue(new MockResponse.Builder().code(500).build());
+    }
+
+    protected static void simularServicioDeReportes(Callable<MockResponse> respuesta) {
+        servidorReportes.setDispatcher(new Dispatcher() {
+            @Override
+            public MockResponse dispatch(RecordedRequest peticion) {
+                try {
+                    return respuesta.call();
+                } catch (Exception error) {
+                    throw new IllegalStateException(error);
+                }
+            }
+        });
     }
 
     protected static String nombreCapacidad(Long capacidadId) {
