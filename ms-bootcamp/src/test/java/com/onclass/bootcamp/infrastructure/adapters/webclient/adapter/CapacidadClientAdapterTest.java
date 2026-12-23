@@ -26,7 +26,6 @@ import reactor.test.StepVerifier;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -53,27 +52,13 @@ class CapacidadClientAdapterTest {
     }
 
     @Test
-    void findExistingIds_conRespuesta200_retornaLosIdsRecibidos() {
-        // Given
-        servidor.enqueue(respuestaJson("""
-                [{"id": 1, "nombre": "Backend", "tecnologias": [{"id": 7, "nombre": "Java"}]},
-                 {"id": 3, "nombre": "Datos", "tecnologias": []}]
-                """).build());
-
-        // When / Then
-        StepVerifier.create(crearAdapter(TIMEOUT_HOLGADO).findExistingIds(IDS))
-                .expectNext(Set.of(1L, 3L))
-                .verifyComplete();
-    }
-
-    @Test
-    void findExistingIds_consultaTodosLosIdsEnUnaSolaPeticionGet() throws InterruptedException {
+    void findAllByIds_consultaTodosLosIdsEnUnaSolaPeticionGet() throws InterruptedException {
         // Given
         servidor.enqueue(respuestaJson("[]").build());
 
         // When
-        StepVerifier.create(crearAdapter(TIMEOUT_HOLGADO).findExistingIds(IDS))
-                .expectNext(Set.of())
+        StepVerifier.create(crearAdapter(TIMEOUT_HOLGADO).findAllByIds(IDS))
+                .expectNext(List.of())
                 .verifyComplete();
 
         // Then
@@ -86,7 +71,7 @@ class CapacidadClientAdapterTest {
 
     @ParameterizedTest
     @ValueSource(ints = {400, 404, 500, 503})
-    void findExistingIds_conRespuestaDeError_fallaConErrorDelServicio(int status) {
+    void findAllByIds_conRespuestaDeError_fallaConErrorDelServicio(int status) {
         // Given
         servidor.enqueue(new MockResponse.Builder().code(status).build());
 
@@ -95,7 +80,7 @@ class CapacidadClientAdapterTest {
     }
 
     @Test
-    void findExistingIds_conCuerpoIlegible_fallaConErrorDelServicio() {
+    void findAllByIds_conCuerpoIlegible_fallaConErrorDelServicio() {
         // Given
         servidor.enqueue(respuestaJson("no es json").build());
 
@@ -104,16 +89,7 @@ class CapacidadClientAdapterTest {
     }
 
     @Test
-    void findExistingIds_cuandoLaRespuestaSuperaElTimeout_fallaConErrorDelServicio() {
-        // Given
-        servidor.enqueue(respuestaJson("[]").headersDelay(DEMORA_RESPUESTA_SEGUNDOS, TimeUnit.SECONDS).build());
-
-        // When / Then
-        verificarErrorDelServicio(crearAdapter(TIMEOUT_CORTO));
-    }
-
-    @Test
-    void findExistingIds_conConexionRechazada_fallaConErrorDelServicio() {
+    void findAllByIds_conConexionRechazada_fallaConErrorDelServicio() {
         // Given
         CapacidadClientAdapter adapter = crearAdapter(TIMEOUT_HOLGADO);
         servidor.close();
@@ -152,16 +128,7 @@ class CapacidadClientAdapterTest {
         StepVerifier.create(crearAdapter(TIMEOUT_HOLGADO).findAllByIds(IDS))
                 .expectNext(List.of(new Capacidad(1L, "Backend", List.of())))
                 .verifyComplete();
-        assertThat(output).contains("ms-capacidad no devolvió 2 de las capacidades asociadas");
-    }
-
-    @Test
-    void findAllByIds_conRespuesta500_fallaConErrorDelServicio() {
-        // Given
-        servidor.enqueue(new MockResponse.Builder().code(500).build());
-
-        // When / Then
-        verificarErrorDelServicio(crearAdapter(TIMEOUT_HOLGADO).findAllByIds(IDS));
+        assertThat(output).contains("ms-capacidad no devolvió 2 de las capacidades solicitadas");
     }
 
     @Test
@@ -218,7 +185,7 @@ class CapacidadClientAdapterTest {
     }
 
     private static void verificarErrorDelServicio(CapacidadClientAdapter adapter) {
-        verificarErrorDelServicio(adapter.findExistingIds(IDS));
+        verificarErrorDelServicio(adapter.findAllByIds(IDS));
     }
 
     private static void verificarErrorDelServicio(Mono<?> resultado) {

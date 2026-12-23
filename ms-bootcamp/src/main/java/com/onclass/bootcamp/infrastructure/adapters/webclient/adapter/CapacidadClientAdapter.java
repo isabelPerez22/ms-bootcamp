@@ -14,8 +14,6 @@ import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
-import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -37,13 +35,17 @@ public class CapacidadClientAdapter implements CapacidadClientPort {
     private final CapacidadClientMapper capacidadClientMapper;
 
     @Override
-    public Mono<Set<Long>> findExistingIds(List<Long> ids) {
-        return consultarCapacidades(ids, capacidadClientMapper::toIds);
-    }
-
-    @Override
     public Mono<List<Capacidad>> findAllByIds(List<Long> ids) {
-        return consultarCapacidades(ids, capacidadClientMapper::toModels)
+        return capacidadWebClient.get()
+                .uri(uriBuilder -> uriBuilder.path(CAPACIDADES_DETALLE_PATH)
+                        .queryParam(PARAMETRO_IDS, unirIds(ids))
+                        .build())
+                .retrieve()
+                .bodyToFlux(CapacidadClientResponse.class)
+                .collectList()
+                .map(capacidadClientMapper::toModels)
+                .timeout(properties.timeout())
+                .onErrorMap(error -> aServicioNoDisponible("consulta", error))
                 .doOnNext(capacidades -> avisarSiFaltan(ids.size() - capacidades.size()));
     }
 
@@ -64,19 +66,6 @@ public class CapacidadClientAdapter implements CapacidadClientPort {
                 .then();
     }
 
-    private <T> Mono<T> consultarCapacidades(List<Long> ids, Function<List<CapacidadClientResponse>, T> conversor) {
-        return capacidadWebClient.get()
-                .uri(uriBuilder -> uriBuilder.path(CAPACIDADES_DETALLE_PATH)
-                        .queryParam(PARAMETRO_IDS, unirIds(ids))
-                        .build())
-                .retrieve()
-                .bodyToFlux(CapacidadClientResponse.class)
-                .collectList()
-                .map(conversor)
-                .timeout(properties.timeout())
-                .onErrorMap(error -> aServicioNoDisponible("consulta", error));
-    }
-
     private static String unirIds(List<Long> ids) {
         return ids.stream()
                 .map(String::valueOf)
@@ -85,7 +74,7 @@ public class CapacidadClientAdapter implements CapacidadClientPort {
 
     private static void avisarSiFaltan(int faltantes) {
         if (faltantes > 0) {
-            log.warn("ms-capacidad no devolvió {} de las capacidades asociadas; se omiten del listado", faltantes);
+            log.warn("ms-capacidad no devolvió {} de las capacidades solicitadas", faltantes);
         }
     }
 

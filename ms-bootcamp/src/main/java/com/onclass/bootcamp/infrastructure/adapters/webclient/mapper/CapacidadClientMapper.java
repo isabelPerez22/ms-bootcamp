@@ -7,17 +7,9 @@ import com.onclass.bootcamp.infrastructure.adapters.webclient.dto.TecnologiaClie
 import org.springframework.stereotype.Component;
 
 import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 @Component
 public class CapacidadClientMapper {
-
-    public Set<Long> toIds(List<CapacidadClientResponse> capacidades) {
-        return capacidades.stream()
-                .map(CapacidadClientResponse::id)
-                .collect(Collectors.toSet());
-    }
 
     public List<Capacidad> toModels(List<CapacidadClientResponse> capacidades) {
         return capacidades.stream()
