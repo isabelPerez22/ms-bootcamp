@@ -3,6 +3,7 @@ package com.onclass.bootcamp.infrastructure.adapters.persistence.adapter;
 import com.onclass.bootcamp.domain.enums.TechnicalMessage;
 import com.onclass.bootcamp.domain.exception.TechnicalException;
 import com.onclass.bootcamp.domain.model.Bootcamp;
+import com.onclass.bootcamp.domain.model.BootcampResumen;
 import com.onclass.bootcamp.domain.model.ConsultaBootcamps;
 import com.onclass.bootcamp.domain.model.Pagina;
 import com.onclass.bootcamp.domain.spi.BootcampPersistencePort;
@@ -55,6 +56,14 @@ public class BootcampPersistenceAdapter implements BootcampPersistencePort {
                         bootcampRepository.count(),
                         (contenido, total) -> new Pagina<>(contenido, consulta.pagina(), consulta.tamanio(), total))
                 .onErrorMap(NestedRuntimeException.class, error -> aErrorInterno("listar los bootcamps", error));
+    }
+
+    @Override
+    public Mono<List<BootcampResumen>> findAllByIds(List<Long> ids) {
+        return bootcampRepository.findAllById(ids)
+                .map(bootcampEntityMapper::toResumen)
+                .collectList()
+                .onErrorMap(NestedRuntimeException.class, error -> aErrorInterno("consultar bootcamps por ids", error));
     }
 
     @Override

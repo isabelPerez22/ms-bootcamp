@@ -5,6 +5,7 @@ import com.onclass.bootcamp.domain.enums.TechnicalMessage;
 import com.onclass.bootcamp.domain.exception.BusinessException;
 import com.onclass.bootcamp.domain.model.Bootcamp;
 import com.onclass.bootcamp.domain.model.BootcampDetalle;
+import com.onclass.bootcamp.domain.model.BootcampResumen;
 import com.onclass.bootcamp.domain.model.Capacidad;
 import com.onclass.bootcamp.domain.model.ConsultaBootcamps;
 import com.onclass.bootcamp.domain.model.Pagina;
@@ -48,9 +49,22 @@ public class BootcampUseCase implements BootcampServicePort {
     }
 
     @Override
+    public Mono<List<BootcampResumen>> consultarBootcampsPorIds(List<Long> ids) {
+        return validarIds(ids)
+                .flatMap(bootcampPersistencePort::findAllByIds);
+    }
+
+    @Override
     public Mono<Void> eliminarBootcamp(Long id) {
         return transaccionPort.ejecutar(verificarQueExiste(id)
                 .then(Mono.defer(() -> eliminarConCapacidadesExclusivas(id))));
+    }
+
+    private static Mono<List<Long>> validarIds(List<Long> ids) {
+        if (ids == null || ids.isEmpty() || ids.stream().anyMatch(Objects::isNull)) {
+            return Mono.error(new BusinessException(TechnicalMessage.INVALID_IDS));
+        }
+        return Mono.just(ids);
     }
 
     private Mono<Void> verificarQueExiste(Long id) {

@@ -1,6 +1,7 @@
 package com.onclass.bootcamp.infrastructure.adapters.persistence.mapper;
 
 import com.onclass.bootcamp.domain.model.Bootcamp;
+import com.onclass.bootcamp.domain.model.BootcampResumen;
 import com.onclass.bootcamp.infrastructure.adapters.persistence.entity.BootcampCapacidadEntity;
 import com.onclass.bootcamp.infrastructure.adapters.persistence.entity.BootcampEntity;
 import org.springframework.stereotype.Component;
@@ -32,6 +33,10 @@ public class BootcampEntityMapper {
                 .duracionSemanas(entity.duracionSemanas())
                 .capacidadIds(capacidadIds)
                 .build();
+    }
+
+    public BootcampResumen toResumen(BootcampEntity entity) {
+        return new BootcampResumen(entity.id(), entity.nombre(), entity.fechaLanzamiento(), entity.duracionSemanas());
     }
 
     /**

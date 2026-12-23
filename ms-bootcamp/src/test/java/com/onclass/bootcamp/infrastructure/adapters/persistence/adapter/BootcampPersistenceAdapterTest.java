@@ -5,6 +5,7 @@ import com.onclass.bootcamp.domain.enums.DireccionOrden;
 import com.onclass.bootcamp.domain.enums.TechnicalMessage;
 import com.onclass.bootcamp.domain.exception.TechnicalException;
 import com.onclass.bootcamp.domain.model.Bootcamp;
+import com.onclass.bootcamp.domain.model.BootcampResumen;
 import com.onclass.bootcamp.domain.model.ConsultaBootcamps;
 import com.onclass.bootcamp.domain.model.Pagina;
 import com.onclass.bootcamp.infrastructure.adapters.persistence.entity.BootcampCapacidadEntity;
@@ -39,6 +40,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -168,6 +170,31 @@ class BootcampPersistenceAdapterTest {
 
         // When / Then
         verificarErrorInterno(adapter.findPage(CONSULTA));
+    }
+
+    @Test
+    void findAllByIds_retornaLosEncontradosConUnaSolaConsulta() {
+        // Given
+        List<Long> ids = List.of(ID_GENERADO, 99L);
+        when(bootcampRepository.findAllById(ids))
+                .thenReturn(Flux.just(new BootcampEntity(ID_GENERADO, NOMBRE, DESCRIPCION, FECHA, SEMANAS)));
+
+        // When / Then
+        StepVerifier.create(adapter.findAllByIds(ids))
+                .expectNext(List.of(new BootcampResumen(ID_GENERADO, NOMBRE, FECHA, SEMANAS)))
+                .verifyComplete();
+        verify(bootcampRepository, times(1)).findAllById(ids);
+        verifyNoMoreInteractions(bootcampRepository, bootcampPaginaRepository, entityOperations);
+    }
+
+    @Test
+    void findAllByIds_cuandoFallaLaBaseDeDatos_fallaConErrorInterno() {
+        // Given
+        List<Long> ids = List.of(ID_GENERADO);
+        when(bootcampRepository.findAllById(ids)).thenReturn(Flux.error(SIN_CONEXION));
+
+        // When / Then
+        verificarErrorInterno(adapter.findAllByIds(ids));
     }
 
     @Test
